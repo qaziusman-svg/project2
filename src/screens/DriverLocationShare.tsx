@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { AlertCircle, Check, Clock3, MapPin, Navigation, Radio } from 'lucide-react';
+import { AlertCircle, Check, ChevronDown, ChevronUp, Clock3, MapPin, Navigation, Radio } from 'lucide-react';
 import { LiveMap } from '@/components/LiveMap';
 import { Button, Card, Spinner } from '@/components/ui';
 import { elapsedLabel, formatTime } from '@/lib/helpers';
@@ -53,6 +53,7 @@ export function DriverLocationShare({ token }: { token: string }) {
   const [lastSharedAt, setLastSharedAt] = useState<string | null>(null);
   const [currentLocation, setCurrentLocation] = useState<DriverLocation | null>(null);
   const [elapsed, setElapsed] = useState('00:00');
+  const [tripPanelMinimized, setTripPanelMinimized] = useState(false);
   const watchId = useRef<number | null>(null);
   const validToken = UUID_PATTERN.test(token);
 
@@ -246,7 +247,7 @@ export function DriverLocationShare({ token }: { token: string }) {
 
   return (
     <div className="fixed inset-0 overflow-hidden bg-slate-100 text-slate-900">
-      <LiveMap markers={markers} className="absolute inset-0 h-full w-full rounded-none" />
+      <LiveMap markers={markers} followFocus={false} className="absolute inset-0 h-full w-full rounded-none" />
 
       <header className="absolute left-4 right-4 top-[max(1rem,env(safe-area-inset-top))] z-[500] flex items-center justify-between">
         <div className="flex items-center gap-2.5 rounded-2xl bg-white/95 px-3 py-2 shadow-lg backdrop-blur">
@@ -269,22 +270,47 @@ export function DriverLocationShare({ token }: { token: string }) {
       )}
 
       <section className="absolute inset-x-0 bottom-0 z-[500] px-3 pb-[max(0.75rem,env(safe-area-inset-bottom))] sm:px-5">
-        <div className="mx-auto max-h-[76vh] max-w-2xl overflow-y-auto rounded-t-[2rem] rounded-b-3xl border border-white/80 bg-white p-5 shadow-[0_-12px_40px_rgba(15,23,42,0.18)] sm:rounded-[2rem] sm:p-6">
+        <div className={`mx-auto max-w-2xl overflow-y-auto border border-white/80 bg-white shadow-[0_-12px_40px_rgba(15,23,42,0.18)] transition-all ${
+          tripPanelMinimized
+            ? 'max-h-[132px] rounded-2xl p-3 sm:p-4'
+            : 'max-h-[76vh] rounded-t-[2rem] rounded-b-3xl p-5 sm:rounded-[2rem] sm:p-6'
+        }`}>
           <div className="mx-auto mb-4 h-1 w-10 rounded-full bg-slate-200 sm:hidden" />
           <div className="mb-4 flex items-start justify-between gap-3">
             <div className="min-w-0">
               <p className="text-[10px] font-bold uppercase tracking-[0.16em] text-slate-400">{isCompleted ? 'Trip completed' : isInProgress ? 'Trip in progress' : 'Your next trip'}</p>
               <h1 className="mt-1 text-lg font-bold tracking-tight text-slate-900">{trip.passenger_name ? `Trip for ${trip.passenger_name}` : 'Trip details'}</h1>
             </div>
-            {(isInProgress || isCompleted) && (
-              <div className="shrink-0 rounded-2xl bg-slate-50 px-3 py-2 text-right">
-                <p className="text-[10px] font-semibold uppercase tracking-wide text-slate-400">Trip time</p>
-                <p className="font-mono text-lg font-bold tabular-nums text-slate-900">{elapsed}</p>
-              </div>
-            )}
+            <div className="flex shrink-0 items-center gap-2">
+              {(isInProgress || isCompleted) && (
+                <div className="rounded-2xl bg-slate-50 px-3 py-2 text-right">
+                  <p className="text-[10px] font-semibold uppercase tracking-wide text-slate-400">Trip time</p>
+                  <p className="font-mono text-lg font-bold tabular-nums text-slate-900">{elapsed}</p>
+                </div>
+              )}
+              <button
+                type="button"
+                onClick={() => setTripPanelMinimized((current) => !current)}
+                aria-label={tripPanelMinimized ? 'Expand trip details' : 'Minimize trip details'}
+                aria-expanded={!tripPanelMinimized}
+                className="flex h-9 w-9 items-center justify-center rounded-full bg-slate-100 text-slate-500 transition-colors hover:bg-slate-200 hover:text-slate-700"
+              >
+                {tripPanelMinimized ? <ChevronUp size={18} /> : <ChevronDown size={18} />}
+              </button>
+            </div>
           </div>
 
-          <div className="grid grid-cols-[1fr_auto] gap-x-3 gap-y-3">
+          {tripPanelMinimized && (
+            <div className="flex items-center gap-2 overflow-hidden text-xs text-slate-600">
+              <MapPin size={14} className="shrink-0 text-emerald-600" />
+              <span className="truncate">{trip.pickup_address}</span>
+              <span className="text-slate-300">→</span>
+              <Navigation size={14} className="shrink-0 text-rose-500" />
+              <span className="truncate">{trip.dropoff_address}</span>
+            </div>
+          )}
+
+          <div className={tripPanelMinimized ? 'hidden' : 'grid grid-cols-[1fr_auto] gap-x-3 gap-y-3'}>
             <div className="flex min-w-0 gap-3">
               <div className="flex w-6 shrink-0 flex-col items-center">
                 <span className="flex h-6 w-6 items-center justify-center rounded-full bg-emerald-100 text-emerald-700"><MapPin size={14} /></span>
@@ -324,7 +350,7 @@ export function DriverLocationShare({ token }: { token: string }) {
             </div>
           </div>
 
-          {(isInProgress || isCompleted) && (
+          {!tripPanelMinimized && (isInProgress || isCompleted) && (
             <div className="mt-5 grid grid-cols-3 gap-2">
               {milestones.map((milestone) => (
                 <Button
@@ -347,7 +373,7 @@ export function DriverLocationShare({ token }: { token: string }) {
             </div>
           )}
 
-          {isCompleted && (
+          {!tripPanelMinimized && isCompleted && (
             <div className="mt-4 grid grid-cols-2 gap-3 rounded-2xl bg-emerald-50 p-3">
               <div>
                 <p className="text-[10px] font-semibold uppercase tracking-wide text-emerald-700">Completed at</p>
@@ -360,13 +386,13 @@ export function DriverLocationShare({ token }: { token: string }) {
             </div>
           )}
 
-          {!isInProgress && !isCompleted && (
+          {!tripPanelMinimized && !isInProgress && !isCompleted && (
             <Button className="mt-5 min-h-12 w-full" onClick={startTrip} disabled={starting}>
               {starting ? 'Starting trip…' : 'Start trip'}
             </Button>
           )}
 
-          {error && (
+          {!tripPanelMinimized && error && (
             <div role="alert" className="mt-4 flex items-center gap-2 rounded-xl bg-rose-50 px-3 py-2.5 text-sm text-rose-700">
               <AlertCircle size={16} className="shrink-0" />
               <span className="min-w-0 flex-1">{error}</span>
@@ -374,7 +400,7 @@ export function DriverLocationShare({ token }: { token: string }) {
             </div>
           )}
 
-          {isInProgress && (
+          {!tripPanelMinimized && isInProgress && (
             <div role="status" className="mt-4 space-y-1 text-center text-xs font-medium text-slate-500">
               <p className="flex items-center justify-center gap-1.5">
                 <Radio size={14} className={sharing && !locationWarning ? 'text-emerald-600' : 'text-amber-500'} />

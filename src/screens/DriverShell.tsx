@@ -1,7 +1,8 @@
-import { lazy, Suspense, type ReactNode } from 'react';
+import { lazy, Suspense, useEffect, useState, type ReactNode } from 'react';
 import { Home, Route, MessageSquare, Clock, LogOut } from 'lucide-react';
 import { useAuth } from '@/lib/auth';
 import { classNames } from '@/lib/helpers';
+import { data } from '@/lib/data';
 
 const DriverDashboard = lazy(() => import('@/screens/driver/DriverDashboard').then((module) => ({ default: module.DriverDashboard })));
 const DriverTrips = lazy(() => import('@/screens/driver/DriverTrips').then((module) => ({ default: module.DriverTrips })));
@@ -18,9 +19,41 @@ const NAV: { id: Tab; label: string; icon: ReactNode }[] = [
 ];
 
 export function DriverShell() {
-  const { profile, signOut } = useAuth();
+  const { session, profile, signOut } = useAuth();
+  const myId = session?.user.id ?? '';
+  const [unreadMessages, setUnreadMessages] = useState(0);
   const tab = window.location.pathname.split('/')[2] as Tab;
   const navigate = (nextTab: Tab) => window.location.assign(`/driver/${nextTab}`);
+
+  useEffect(() => {
+    if (!myId) return;
+
+    let active = true;
+    const loadUnreadMessages = async () => {
+      const { data: messages, error } = await data.from('messages')
+        .select('id')
+        .eq('receiver_id', myId)
+        .neq('status', 'read');
+      if (!active) return;
+      if (error) {
+        console.error('Unable to load unread messages.', error);
+        return;
+      }
+      setUnreadMessages(messages?.length ?? 0);
+    };
+
+    void loadUnreadMessages();
+    const channel = data.channel(`driver-unread-${myId}`).on(
+      'postgres_changes',
+      { event: '*', schema: 'public', table: 'messages' },
+      () => void loadUnreadMessages(),
+    ).subscribe();
+
+    return () => {
+      active = false;
+      data.removeChannel(channel);
+    };
+  }, [myId]);
 
   return (
     <div className="flex flex-col h-screen bg-slate-50">
@@ -33,6 +66,19 @@ export function DriverShell() {
           </div>
         </div>
         <div className="flex items-center gap-2">
+          <a
+            href="/driver/messages"
+            aria-label={`Messages${unreadMessages > 0 ? `, ${unreadMessages} unread` : ''}`}
+            title="Messages"
+            className="relative rounded-lg p-2 text-slate-500 hover:bg-slate-100 hover:text-slate-700"
+          >
+            <MessageSquare size={18} />
+            {unreadMessages > 0 && (
+              <span className="absolute -right-1 -top-1 flex h-4 min-w-4 items-center justify-center rounded-full bg-rose-500 px-1 text-[9px] font-bold text-white">
+                {unreadMessages > 99 ? '99+' : unreadMessages}
+              </span>
+            )}
+          </a>
           <div className="flex items-center gap-2">
             <div className="flex h-8 w-8 items-center justify-center rounded-full bg-slate-100 text-sm font-semibold text-slate-600">{profile?.name?.[0] ?? 'D'}</div>
           </div>
