@@ -7,6 +7,7 @@ import { TRIP_STATUS_STYLES, classNames, elapsedLabel } from '@/lib/helpers';
 import { useAuth } from '@/lib/auth';
 import type { Trip, TripEvent, Availability } from '@/lib/types';
 import { DriverActiveTrip, type DriverTripStage } from '@/screens/driver/DriverActiveTrip';
+import { requestCurrentPosition } from '@/lib/geolocation';
 
 export function DriverDashboard({ onNavigate }: { onNavigate: (t: 'trips' | 'messages' | 'history') => void }) {
   const { profile, driver, session, refreshProfile } = useAuth();
@@ -20,6 +21,7 @@ export function DriverDashboard({ onNavigate }: { onNavigate: (t: 'trips' | 'mes
   const [tripStages, setTripStages] = useState<Record<string, DriverTripStage>>({});
   const [tripActionError, setTripActionError] = useState<string | null>(null);
   const [currentLocation, setCurrentLocation] = useState<{ lat: number; lng: number; accuracy: number } | null>(null);
+  const [startingTripId, setStartingTripId] = useState<string | null>(null);
   const watchRef = useRef<number | null>(null);
   const intervalRef = useRef<ReturnType<typeof setInterval> | null>(null);
 
@@ -79,10 +81,10 @@ export function DriverDashboard({ onNavigate }: { onNavigate: (t: 'trips' | 'mes
   }, [activeTrip?.started_at]);
 
   // live location tracking
-  const updateLocation = useCallback(async (lat: number, lng: number, speed?: number, heading?: number, accuracy = 0) => {
+  const updateLocation = useCallback(async (lat: number, lng: number, speed?: number, heading?: number, accuracy = 0, tripId?: string) => {
     if (!driver) return;
     setCurrentLocation({ lat, lng, accuracy });
-    const isOnTrip = !!activeTrip;
+    const isOnTrip = !!(tripId ?? activeTrip?.id);
     await data.from('drivers').update({
       last_lat: lat, last_lng: lng, last_seen_at: new Date().toISOString(),
       availability: (isOnTrip ? 'on_trip' : 'online') as Availability,
@@ -90,7 +92,7 @@ export function DriverDashboard({ onNavigate }: { onNavigate: (t: 'trips' | 'mes
     await data.from('profiles').update({ last_lat: lat, last_lng: lng, last_seen_at: new Date().toISOString() }).eq('id', driver.user_id);
     if (driver) {
       await data.from('location_points').insert({
-        driver_id: driver.id, trip_id: activeTrip?.id ?? null,
+        driver_id: driver.id, trip_id: tripId ?? activeTrip?.id ?? null,
         lat, lng, speed: speed ?? null, heading: heading ?? null,
       });
     }
@@ -119,9 +121,9 @@ export function DriverDashboard({ onNavigate }: { onNavigate: (t: 'trips' | 'mes
 
   // auto-start GPS when approved & not offline-intentionally
   useEffect(() => {
-    if (approved && driver && driver.availability !== 'offline') { startWatch(); }
+    if (approved && driver && (activeTripId || driver.availability !== 'offline')) { startWatch(); }
     return () => { if (watchRef.current !== null) { navigator.geolocation.clearWatch(watchRef.current); watchRef.current = null; } };
-  }, [approved, driver, startWatch]);
+  }, [approved, driver, activeTripId, startWatch]);
 
   async function acceptTrip(t: Trip) {
     await data.from('trips').update({ status: 'accepted' }).eq('id', t.id);
@@ -134,9 +136,22 @@ export function DriverDashboard({ onNavigate }: { onNavigate: (t: 'trips' | 'mes
     setRejectTrip(null); setRejectReason(''); loadTrips();
   }
   async function startJourney(t: Trip) {
-    await data.from('trips').update({ status: 'in_progress', started_at: new Date().toISOString() }).eq('id', t.id);
-    await data.from('trip_events').insert({ trip_id: t.id, type: 'started', actor_id: session?.user.id });
-    loadTrips();
+    if (startingTripId) return;
+    setStartingTripId(t.id);
+    setGpsError(null);
+    setTripActionError(null);
+    try {
+      const position = await requestCurrentPosition();
+      await data.from('trips').update({ status: 'in_progress', started_at: new Date().toISOString() }).eq('id', t.id);
+      await data.from('trip_events').insert({ trip_id: t.id, type: 'started', actor_id: session?.user.id });
+      await updateLocation(position.lat, position.lng, position.speed ?? undefined, position.heading ?? undefined, position.accuracy, t.id);
+      startWatch();
+      await loadTrips();
+    } catch (error) {
+      setGpsError(error instanceof Error ? error.message : 'Unable to access your location.');
+    } finally {
+      setStartingTripId(null);
+    }
   }
   async function updateTripStage(t: Trip, stage: DriverTripStage) {
     const { error } = await data.from('trip_events').insert({ trip_id: t.id, type: stage, actor_id: session?.user.id });
@@ -264,7 +279,9 @@ export function DriverDashboard({ onNavigate }: { onNavigate: (t: 'trips' | 'mes
               </>
             )}
             {nextTrip.status === 'accepted' && (
-              <Button className="flex-1" onClick={() => startJourney(nextTrip)}><Play size={16} /> Start Journey</Button>
+              <Button className="flex-1" disabled={startingTripId === nextTrip.id} onClick={() => startJourney(nextTrip)}>
+                <Play size={16} /> {startingTripId === nextTrip.id ? 'Getting location…' : 'Start Journey'}
+              </Button>
             )}
           </div>
         </Card>

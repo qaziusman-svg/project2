@@ -4,6 +4,7 @@ import { LiveMap } from '@/components/LiveMap';
 import { Button, Card, Spinner } from '@/components/ui';
 import { elapsedLabel, formatTime } from '@/lib/helpers';
 import { data } from '@/lib/data';
+import { requestCurrentPosition } from '@/lib/geolocation';
 
 type TripStage = 'not_started' | 'way_to_pickup' | 'pob';
 type DriverShareTrip = {
@@ -46,6 +47,7 @@ export function DriverLocationShare({ token }: { token: string }) {
   const [loading, setLoading] = useState(true);
   const [sharing, setSharing] = useState(false);
   const [starting, setStarting] = useState(false);
+  const [locationRequestInProgress, setLocationRequestInProgress] = useState(false);
   const [stageUpdating, setStageUpdating] = useState(false);
   const [completing, setCompleting] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -155,8 +157,15 @@ export function DriverLocationShare({ token }: { token: string }) {
   async function startTrip() {
     if (!trip || starting) return;
     setStarting(true);
+    setLocationRequestInProgress(true);
     setError(null);
     try {
+      const position = await requestCurrentPosition();
+      setCurrentLocation({
+        lat: position.lat,
+        lng: position.lng,
+        accuracy: position.accuracy,
+      });
       const { data: result, error: startError } = await data.rpc('start_driver_trip', { p_token: token });
       if (startError) throw startError;
       const started = result as { started_at: string } | null;
@@ -165,6 +174,7 @@ export function DriverLocationShare({ token }: { token: string }) {
       setError(err instanceof Error ? err.message : 'Unable to start this trip.');
     } finally {
       setStarting(false);
+      setLocationRequestInProgress(false);
     }
   }
 
@@ -387,8 +397,8 @@ export function DriverLocationShare({ token }: { token: string }) {
           )}
 
           {!tripPanelMinimized && !isInProgress && !isCompleted && (
-            <Button className="mt-5 min-h-12 w-full" onClick={startTrip} disabled={starting}>
-              {starting ? 'Starting trip…' : 'Start trip'}
+            <Button className="mt-5 min-h-12 w-full" onClick={startTrip} disabled={starting || locationRequestInProgress}>
+              {locationRequestInProgress ? 'Getting location…' : starting ? 'Starting trip…' : error ? 'Retry location and start trip' : 'Start trip'}
             </Button>
           )}
 

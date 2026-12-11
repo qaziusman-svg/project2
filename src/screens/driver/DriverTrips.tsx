@@ -5,6 +5,7 @@ import { Card, PageHeader, Badge, EmptyState, Spinner, Modal, Button } from '@/c
 import { TRIP_STATUS_STYLES, formatTime, formatDuration, classNames } from '@/lib/helpers';
 import { useAuth } from '@/lib/auth';
 import type { Trip } from '@/lib/types';
+import { requestCurrentPosition } from '@/lib/geolocation';
 
 export function DriverTrips() {
   const { driver, session } = useAuth();
@@ -12,6 +13,8 @@ export function DriverTrips() {
   const [loading, setLoading] = useState(true);
   const [filter, setFilter] = useState<'all' | 'upcoming' | 'active' | 'completed'>('all');
   const [endTarget, setEndTarget] = useState<Trip | null>(null);
+  const [startingTripId, setStartingTripId] = useState<string | null>(null);
+  const [locationError, setLocationError] = useState<string | null>(null);
 
   async function load() {
     if (!driver) return;
@@ -35,9 +38,18 @@ export function DriverTrips() {
   async function accept(t: Trip) { await data.from('trips').update({ status: 'accepted' }).eq('id', t.id); await data.from('trip_events').insert({ trip_id: t.id, type: 'accepted', actor_id: session?.user.id }); load(); }
   async function reject(t: Trip) { await data.from('trips').update({ status: 'rejected' }).eq('id', t.id); await data.from('trip_events').insert({ trip_id: t.id, type: 'rejected', actor_id: session?.user.id }); load(); }
   async function start(t: Trip) {
-    await data.from('trips').update({ status: 'in_progress', started_at: new Date().toISOString() }).eq('id', t.id);
-    await data.from('trip_events').insert({ trip_id: t.id, type: 'started', actor_id: session?.user.id });
-    window.location.assign('/driver/dashboard');
+    if (startingTripId) return;
+    setStartingTripId(t.id);
+    setLocationError(null);
+    try {
+      await requestCurrentPosition();
+      await data.from('trips').update({ status: 'in_progress', started_at: new Date().toISOString() }).eq('id', t.id);
+      await data.from('trip_events').insert({ trip_id: t.id, type: 'started', actor_id: session?.user.id });
+      window.location.assign('/driver/dashboard');
+    } catch (error) {
+      setLocationError(error instanceof Error ? error.message : 'Unable to access your location.');
+      setStartingTripId(null);
+    }
   }
   async function end(t: Trip) { await data.rpc('end_trip', { p_trip_id: t.id, p_actor: session?.user.id ?? null }); setEndTarget(null); load(); }
 
@@ -76,12 +88,15 @@ export function DriverTrips() {
                 <div className="flex gap-2"><Button size="sm" variant="success" onClick={() => accept(t)}><Check size={14} /> Accept</Button><Button size="sm" variant="danger" onClick={() => reject(t)}><X size={14} /> Reject</Button></div>
               )}
               {t.status === 'accepted' && (
-                <Button size="sm" onClick={() => start(t)}><Play size={14} /> Start Journey</Button>
+                <Button size="sm" disabled={startingTripId === t.id} onClick={() => start(t)}>
+                  <Play size={14} /> {startingTripId === t.id ? 'Getting location…' : 'Start Journey'}
+                </Button>
               )}
               {t.status === 'in_progress' && (
                 <Button size="sm" variant="danger" onClick={() => setEndTarget(t)}><Square size={14} /> End Journey</Button>
               )}
               {t.reject_reason && <p className="text-xs text-rose-500 mt-2">Rejected: {t.reject_reason}</p>}
+              {locationError && startingTripId === null && <p role="alert" className="text-xs text-rose-600 mt-2">{locationError}</p>}
             </Card>
           ))}
         </div>
