@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react';
 import { Clock, Route, CheckCircle2, MapPin, Navigation } from 'lucide-react';
 import { data } from '@/lib/data';
 import { Card, PageHeader, Badge, EmptyState, Spinner } from '@/components/ui';
+import { PassengerInfo } from '@/components/PassengerInfo';
 import { TRIP_STATUS_STYLES, formatDuration, formatTime, classNames } from '@/lib/helpers';
 import { useAuth } from '@/lib/auth';
 import type { Trip } from '@/lib/types';
@@ -60,6 +61,9 @@ export function DriverHistory() {
                 <span>{formatTime(t.ended_at ?? t.scheduled_at)}</span>
                 {t.duration_seconds != null && <span>Duration: {formatDuration(t.duration_seconds)}</span>}
                 {t.distance_km != null && <span>Distance: {t.distance_km} km</span>}
+              </div>
+              <div className="mt-3">
+                <PassengerInfo trip={t} compact />
               </div>
             </Card>
           ))}

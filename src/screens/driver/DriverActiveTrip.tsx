@@ -1,5 +1,6 @@
-import { AlertCircle, Check, Clock3, MapPin, Navigation, Play, UserRound } from 'lucide-react';
+import { AlertCircle, Check, Clock3, MapPin, Navigation, Play } from 'lucide-react';
 import { LiveMap } from '@/components/LiveMap';
+import { PassengerInfo } from '@/components/PassengerInfo';
 import { Button } from '@/components/ui';
 import { formatTime } from '@/lib/helpers';
 import type { Trip } from '@/lib/types';
@@ -46,6 +47,7 @@ export function DriverActiveTrip({
     { label: 'Way to Pickup', done: stage !== 'not_started', active: stage === 'not_started', onClick: onWayToPickup },
     { label: 'POB', detail: 'Passenger on board', done: stage === 'pob', active: stage === 'way_to_pickup', onClick: onPob },
   ];
+  const hasPassengerDetails = Boolean(trip.passenger_name || trip.passenger_phone || trip.notes);
 
   return (
     <section className="fixed inset-0 z-40 overflow-hidden bg-slate-100 text-slate-900">
@@ -114,10 +116,9 @@ export function DriverActiveTrip({
               </div>
             </div>
 
-            {(trip.passenger_name || trip.passenger_phone) && (
-              <div className="mt-4 flex items-center gap-2 border-t border-slate-100 pt-3 text-sm text-slate-600">
-                <UserRound size={16} className="text-slate-400" />
-                <span>{trip.passenger_name}{trip.passenger_phone ? ` · ${trip.passenger_phone}` : ''}</span>
+            {hasPassengerDetails && (
+              <div className="mt-4 border-t border-slate-100 pt-4">
+                <PassengerInfo trip={trip} />
               </div>
             )}
           </div>

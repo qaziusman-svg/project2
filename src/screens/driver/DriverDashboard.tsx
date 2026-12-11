@@ -3,6 +3,7 @@ import { MapPin, Navigation, Play, Check, X, Clock, MessageSquare, Route, AlertC
 import { data } from '@/lib/data';
 import { Card, Button, Badge, Spinner, Modal } from '@/components/ui';
 import { LiveMap } from '@/components/LiveMap';
+import { PassengerInfo } from '@/components/PassengerInfo';
 import { TRIP_STATUS_STYLES, classNames, elapsedLabel } from '@/lib/helpers';
 import { useAuth } from '@/lib/auth';
 import type { Trip, TripEvent, Availability } from '@/lib/types';
@@ -270,9 +271,8 @@ export function DriverDashboard({ onNavigate }: { onNavigate: (t: 'trips' | 'mes
               <div className="mt-0.5 flex h-7 w-7 items-center justify-center rounded-full bg-rose-100 text-rose-600"><Navigation size={14} /></div>
               <div><p className="text-xs text-slate-400">Drop-off</p><p className="text-sm font-medium text-slate-800">{nextTrip.dropoff_address}</p></div>
             </div>
-            {nextTrip.passenger_name && <p className="text-xs text-slate-500">Passenger: {nextTrip.passenger_name} {nextTrip.passenger_phone && `· ${nextTrip.passenger_phone}`}</p>}
             {nextTrip.scheduled_at && <p className="text-xs text-slate-500 flex items-center gap-1"><Clock size={12} /> {new Date(nextTrip.scheduled_at).toLocaleString([], { hour: '2-digit', minute: '2-digit', month: 'short', day: 'numeric' })}</p>}
-            {nextTrip.notes && <p className="text-xs text-slate-500 bg-slate-50 rounded-lg px-2.5 py-1.5">{nextTrip.notes}</p>}
+            <PassengerInfo trip={nextTrip} compact />
           </div>
           <div className="mt-4 flex gap-2">
             {nextTrip.status === 'assigned' && (

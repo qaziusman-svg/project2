@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react';
 import { Route, MapPin, Navigation, Clock, Play, Square, Check, X } from 'lucide-react';
 import { data } from '@/lib/data';
 import { Card, PageHeader, Badge, EmptyState, Spinner, Modal, Button } from '@/components/ui';
+import { PassengerInfo } from '@/components/PassengerInfo';
 import { TRIP_STATUS_STYLES, formatTime, formatDuration, classNames } from '@/lib/helpers';
 import { useAuth } from '@/lib/auth';
 import type { Trip } from '@/lib/types';
@@ -81,9 +82,9 @@ export function DriverTrips() {
               </div>
               <div className="flex flex-wrap items-center gap-x-4 gap-y-1 text-xs text-slate-400 mb-3">
                 {t.scheduled_at && <span className="flex items-center gap-1"><Clock size={12} /> {formatTime(t.scheduled_at)}</span>}
-                {t.passenger_name && <span>{t.passenger_name}</span>}
                 {t.duration_seconds != null && <span>Duration: {formatDuration(t.duration_seconds)}</span>}
               </div>
+              <PassengerInfo trip={t} compact />
               {t.status === 'assigned' && (
                 <div className="flex gap-2"><Button size="sm" variant="success" onClick={() => accept(t)}><Check size={14} /> Accept</Button><Button size="sm" variant="danger" onClick={() => reject(t)}><X size={14} /> Reject</Button></div>
               )}
