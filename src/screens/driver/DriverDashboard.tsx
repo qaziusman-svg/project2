@@ -119,9 +119,9 @@ export function DriverDashboard({ onNavigate }: { onNavigate: (t: 'trips' | 'mes
     }
   }, [driver, refreshProfile]);
 
-  // auto-start GPS when approved & not offline-intentionally
+  // Tracking starts only for an active trip. Going online does not activate GPS.
   useEffect(() => {
-    if (approved && driver && (activeTripId || driver.availability !== 'offline')) { startWatch(); }
+    if (approved && driver && activeTripId) { startWatch(); }
     return () => { if (watchRef.current !== null) { navigator.geolocation.clearWatch(watchRef.current); watchRef.current = null; } };
   }, [approved, driver, activeTripId, startWatch]);
 
@@ -172,7 +172,11 @@ export function DriverDashboard({ onNavigate }: { onNavigate: (t: 'trips' | 'mes
     setTripActionError(null);
     loadTrips();
   }
-  async function goOnline() { startWatch(); }
+  async function goOnline() {
+    if (!driver) return;
+    await data.from('drivers').update({ availability: 'online' }).eq('id', driver.id);
+    refreshProfile();
+  }
   async function goOffline() { stopWatch(); }
 
   if (loading) return <div className="flex justify-center py-20"><Spinner className="h-8 w-8" /></div>;
@@ -229,8 +233,7 @@ export function DriverDashboard({ onNavigate }: { onNavigate: (t: 'trips' | 'mes
       {gpsError && (
         <div className="flex items-center gap-2 rounded-2xl bg-rose-50 px-4 py-3 text-sm text-rose-700">
           <AlertCircle size={18} className="shrink-0" />
-          <span>Location is required to go online. {gpsError}</span>
-          <Button size="sm" variant="secondary" className="ml-auto" onClick={startWatch}>Retry</Button>
+          <span>Location is required to start a trip. {gpsError}</span>
         </div>
       )}
 
@@ -242,7 +245,7 @@ export function DriverDashboard({ onNavigate }: { onNavigate: (t: 'trips' | 'mes
             <p className="text-sm font-semibold text-slate-900">
               {activeTrip ? 'On Trip' : driver?.availability === 'online' ? 'Online' : 'Offline'}
             </p>
-            <p className="text-xs text-slate-400">{activeTrip ? 'Journey in progress' : driver?.availability === 'online' ? 'Sharing location' : 'Not sharing location'}</p>
+            <p className="text-xs text-slate-400">{activeTrip ? 'Journey in progress' : driver?.availability === 'online' ? 'Available for trips' : 'Not available for trips'}</p>
           </div>
         </div>
         {driver?.availability === 'offline' ?
